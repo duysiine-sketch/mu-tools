@@ -1,0 +1,9 @@
+MU-TOOLS AUTO UPDATE
+
+Repository configured in source: https://github.com/duysiine-sketch/mu-tools
+
+The app checks GitHub Releases on startup. The included .github/workflows/release.yml automatically builds the Windows x86 ZIP and attaches it to a GitHub Release whenever a version tag beginning with v is pushed.
+
+To publish a release after these files are in the repository, create a new GitHub Release and use a tag such as v1.0.1. Wait for the GitHub Actions workflow to finish and confirm the release contains MU-Tools-win-x86.zip. The app downloads that asset, replaces its running EXE after closing, and restarts.
+
+For future updates, create a higher version tag (v1.0.2, v1.0.3, etc.). Do not reuse an older version tag.

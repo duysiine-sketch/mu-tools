@@ -1,0 +1,13 @@
+MU-TOOLS AUTO UPDATE
+
+Repository configured in source: https://github.com/duysiine-sketch/mu-tools
+GitHub latest-release API is checked on startup.
+
+RELEASE REQUIREMENTS
+1. Increase Version, AssemblyVersion and FileVersion in MU_ModeTool.csproj for each release.
+2. Run build.bat on Windows with .NET 8 SDK installed.
+3. Upload the generated MU-Tools-win-x86.zip to a GitHub Release.
+4. Use a semantic version tag greater than the installed version, e.g. v1.0.1.
+5. The ZIP must contain the published application EXE at its root or in a subfolder, with the same filename as the running EXE (currently Cốc Cốc.exe).
+
+The app checks for a release at startup. When a newer release is available, it asks the user, downloads the ZIP, waits for the app to close, replaces the EXE, and relaunches it. If GitHub has no release yet, the app opens normally.

@@ -1,0 +1,12 @@
+CAP NHAT LENH //dw1
+
+- //dw1 bat dong thoi hai hook:
+  1) Main.exe+1B5276: 4 lan thuong -> 1 lan Delay, lap lai dung chu ky.
+  2) Main.exe+19D1E7: 1 lan thuong -> 1 lan X2 (2 lan goi), lap lai.
+- //1 tat tat ca hook dang bat va khoi phuc byte goc.
+- //0 tat tat ca hook, khoi phuc byte goc va thoat.
+- //dw cu (5 thuong -> X5) duoc giu nguyen.
+
+Luu y: goi nay chua co EXE moi duoc build. Tren Windows, cai .NET 8 SDK,
+giai nen ZIP, vao thu muc MU_ModeTool va chay build.bat.
+EXE moi se nam trong bin\Release\net8.0-windows\win-x86\publish\.
