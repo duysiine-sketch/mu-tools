@@ -169,6 +169,8 @@ public sealed class MainForm : Form
                     else if (vk >= 0x60 && vk <= 0x69) _typed += (char)('0' + vk - 0x60);
                     else if (vk == 0x44) _typed += "d";
                     else if (vk == 0x57) _typed += "w";
+                    else if (vk == 0x4D) _typed += "m";
+                    else if (vk == 0x47) _typed += "g";
                     if (_typed.Length > 8) _typed = _typed[^8..];
                 }
             }
@@ -206,6 +208,21 @@ public sealed class MainForm : Form
                 _session = PatchSession.EnableDw(pid);
                 _enable.Enabled = false; _disable.Enabled = true; _modes.Enabled = false; _processes.Enabled = false;
                 SetStatus("ACTIVE: 5 normal attacks -> X5 (command //dw)");
+            }
+            catch (Exception ex) { _session?.Dispose(); _session = null; SetStatus("Command failed: " + ex.Message); }
+            return;
+        }
+
+        // //mg2 through //mg50: repeat the Hỏa Diệm call the requested number of times.
+        if (code.StartsWith("mg", StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(code[2..], out int mgCount) && mgCount >= 2 && mgCount <= 50)
+        {
+            DisableCurrent();
+            try
+            {
+                _session = PatchSession.EnableMg(pid, mgCount);
+                _enable.Enabled = false; _disable.Enabled = true; _modes.Enabled = false; _processes.Enabled = false;
+                SetStatus($"ACTIVE: Hỏa Diệm X{mgCount} (command //mg{mgCount})");
             }
             catch (Exception ex) { _session?.Dispose(); _session = null; SetStatus("Command failed: " + ex.Message); }
             return;
@@ -492,6 +509,67 @@ internal sealed class PatchSession : IPatchSession
     public static PatchSession EnableDw(int pid) => EnableDwBurst(pid, 5, 5);
 
     public static PatchSession EnableDwX2(int pid) => EnableDwBurst(pid, 1, 2);
+
+    public static PatchSession EnableMg(int pid, int count)
+    {
+        if (count < 2 || count > 50) throw new ArgumentOutOfRangeException(nameof(count), "Hỏa Diệm count must be between 2 and 50.");
+
+        IntPtr h = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_QUERY_INFORMATION, false, pid);
+        if (h == IntPtr.Zero) throw new InvalidOperationException("OpenProcess failed. Try running this tool with the same or higher privileges as the game.");
+
+        IntPtr block = IntPtr.Zero;
+        try
+        {
+            var proc = Process.GetProcessById(pid);
+            IntPtr moduleBase = proc.MainModule?.BaseAddress ?? throw new InvalidOperationException("Could not locate Main.exe module.");
+            IntPtr patch = IntPtr.Add(moduleBase, 0x1AE859);
+            byte[] expected = { 0xE8, 0x12, 0x65, 0xE5, 0xFF };
+            byte[] actual = Read(h, patch, expected.Length);
+            if (!actual.SequenceEqual(expected))
+                throw new InvalidOperationException($"Main.exe bytes at the Hỏa Diệm hook do not match the CT. Found: {Convert.ToHexString(actual)}");
+
+            block = VirtualAllocEx(h, IntPtr.Zero, (UIntPtr)0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+            if (block == IntPtr.Zero) throw new InvalidOperationException("VirtualAllocEx failed.");
+
+            IntPtr code = IntPtr.Add(block, 0x100);
+            byte[] stub = BuildMgStub(code.ToInt32(), patch.ToInt32() + expected.Length, count);
+            Write(h, code, stub);
+            FlushInstructionCache(h, code, (UIntPtr)stub.Length);
+
+            var jump = MakeJump(patch.ToInt32(), code.ToInt32());
+            byte[] patchBytes = new byte[expected.Length];
+            Array.Fill(patchBytes, (byte)0x90);
+            Buffer.BlockCopy(jump, 0, patchBytes, 0, jump.Length);
+
+            var session = new PatchSession(h, block, patch, expected.ToArray());
+            ProtectAndWrite(h, patch, patchBytes);
+            session._patched = true;
+            return session;
+        }
+        catch
+        {
+            if (block != IntPtr.Zero) VirtualFreeEx(h, block, UIntPtr.Zero, MEM_RELEASE);
+            CloseHandle(h);
+            throw;
+        }
+    }
+
+    private static byte[] BuildMgStub(int codeAddress, int returnAddress, int count)
+    {
+        var b = new X86Builder();
+        b.Emit(0x83, 0xC4, 0x08);                         // add esp,8 (discard original call arguments)
+        b.Emit(0x53);                                     // push ebx
+        b.Emit(0xBB); b.Int32(count);                    // mov ebx,count
+        b.Label("mgLoop");
+        b.Emit(0x6A, 0x00, 0x6A, 0x01);                  // push 0; push 1
+        b.Emit(0x8D, 0x8D, 0xBC, 0xCE, 0xFF, 0xFF);     // lea ecx,[ebp-00003144]
+        b.Call32(0x00404D70);
+        b.Emit(0x4B);                                     // dec ebx
+        b.Jcc8(0x75, "mgLoop");                         // jnz mgLoop
+        b.Emit(0x5B);                                     // pop ebx
+        b.Jmp32(returnAddress);
+        return b.ToArray(codeAddress);
+    }
 
     private static PatchSession EnableDwBurst(int pid, int normalCount, int burstCount)
     {

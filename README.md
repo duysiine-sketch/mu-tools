@@ -1,13 +1,10 @@
-# MU-Tools
+# MU Tools v1.0.4 — based on v1.0.3
 
-Source for the MU game helper tool. The app checks the latest GitHub Release at startup and can download, replace, and relaunch itself.
+This source update preserves the v1.0.3 tool and adds Hỏa Diệm commands `//mg2` through `//mg50`.
 
-## Automatic updates
+While the MU game window is focused, type a command such as `//mg2`, `//mg17`, or `//mg50`, then press Enter. The tool validates the expected bytes at `Main.exe+1AE859` before applying the hook. Use `//1` to disable the active patch and restore the original bytes.
 
-- Repository: https://github.com/duysiine-sketch/mu-tools
-- The updater checks the latest release on startup.
-- A release must include the asset `MU-Tools-win-x86.zip`.
-- The included GitHub Actions workflow builds that asset automatically when a tag beginning with `v` is pushed (for example `v1.0.1`).
-- Create a GitHub Release using a new `vX.Y.Z` tag; Actions builds the Windows x86 package and attaches it to that release.
+Existing v1.0.3 commands and features are retained.
 
-See `tools key update/device_name_update/MU_ModeTool/AUTO_UPDATE_SETUP.txt` for details.
+## Build
+Requires Windows and the .NET 8 SDK. From `MU_ModeTool`, run `build.bat`.

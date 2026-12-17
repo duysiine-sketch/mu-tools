@@ -43,3 +43,8 @@ This archive contains updated source code, not a newly compiled EXE. Build it on
 ## Automatic updates
 
 The app checks the latest GitHub Release at startup. Publish `MU-Tools-win-x86.zip` as a release asset and use a version tag such as `v1.0.1`. See `AUTO_UPDATE_SETUP.txt`.
+
+
+## Hỏa Diệm commands
+
+While the game window is focused, type `//mg2` through `//mg50` and press Enter. The selected command repeats the Hỏa Diệm call the specified number of times. Type `//1` to disable the active patch. The hook is guarded by the expected bytes at `Main.exe+1AE859`; if the game build differs, the command is rejected instead of patching an unknown location.
