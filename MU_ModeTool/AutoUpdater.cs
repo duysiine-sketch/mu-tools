@@ -19,7 +19,7 @@ internal static class AutoUpdater
 
     private static HttpClient CreateClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("MU-Tools-Updater/1.0");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
@@ -37,13 +37,10 @@ internal static class AutoUpdater
             response.EnsureSuccessStatusCode();
 
             await using var stream = await response.Content.ReadAsStreamAsync();
-
             var release = await JsonSerializer.DeserializeAsync<GitHubRelease>(stream);
 
-            if (release == null ||
-                !Version.TryParse(
-                    (release.TagName ?? "").TrimStart('v', 'V'),
-                    out var latest))
+            if (release is null ||
+                !Version.TryParse((release.TagName ?? "").TrimStart('v', 'V'), out var latest))
                 return false;
 
             var current = Assembly.GetExecutingAssembly().GetName().Version
@@ -53,21 +50,16 @@ internal static class AutoUpdater
                 return false;
 
             var asset = release.Assets?.FirstOrDefault(a =>
-                string.Equals(
-                    a.Name,
-                    PackageAssetName,
+                string.Equals(a.Name, PackageAssetName,
                     StringComparison.OrdinalIgnoreCase));
 
-            if (string.IsNullOrWhiteSpace(asset?.BrowserDownloadUrl) ||
-                !Uri.TryCreate(
-                    asset.BrowserDownloadUrl,
-                    UriKind.Absolute,
-                    out var assetUri) ||
+            if (asset?.BrowserDownloadUrl is null ||
+                !Uri.TryCreate(asset.BrowserDownloadUrl, UriKind.Absolute, out var assetUri) ||
                 assetUri.Host != "github.com")
             {
                 MessageBox.Show(
-                    "Có phiên bản mới nhưng GitHub Release chưa có file "
-                    + PackageAssetName + ".",
+                    "Có phiên bản mới nhưng GitHub Release chưa có file " +
+                    PackageAssetName + ".",
                     "MU-Tools Update",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
@@ -92,7 +84,6 @@ internal static class AutoUpdater
                 return false;
 
             StartReplacementScript(asset.BrowserDownloadUrl, exePath);
-
             Environment.Exit(0);
             return true;
         }
@@ -114,12 +105,12 @@ internal static class AutoUpdater
 
         var exeName = Path.GetFileName(exePath);
 
-        var script = $$"""
+        var script = """
 $ErrorActionPreference = 'Stop'
-$processIdToWait = {{Environment.ProcessId}}
-$downloadUrl = {{PsQuote(downloadUrl)}}
-$targetExe = {{PsQuote(exePath)}}
-$exeName = {{PsQuote(exeName)}}
+$processIdToWait = __PROCESS_ID__
+$downloadUrl = __DOWNLOAD_URL__
+$targetExe = __TARGET_EXE__
+$exeName = __EXE_NAME__
 $work = Join-Path $env:TEMP ('MU-Tools-update-' + [guid]::NewGuid().ToString('N'))
 
 try {
@@ -131,7 +122,6 @@ try {
 
     $zip = Join-Path $work 'update.zip'
     Invoke-WebRequest -Uri $downloadUrl -OutFile $zip
-
     Expand-Archive -LiteralPath $zip -DestinationPath $work -Force
 
     $newExe = Get-ChildItem -LiteralPath $work -Filter $exeName -File -Recurse |
@@ -142,7 +132,6 @@ try {
     }
 
     Copy-Item -LiteralPath $newExe.FullName -Destination $targetExe -Force
-
     Start-Process -FilePath $targetExe
 
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -150,7 +139,6 @@ try {
 }
 catch {
     Add-Type -AssemblyName PresentationFramework
-
     [System.Windows.MessageBox]::Show(
         "Không thể tự cập nhật MU-Tools:`n$($_.Exception.Message)`nHãy tải bản mới thủ công từ GitHub.",
         'MU-Tools Update'
@@ -158,13 +146,19 @@ catch {
 }
 """;
 
+        script = script
+            .Replace("__PROCESS_ID__", Environment.ProcessId.ToString())
+            .Replace("__DOWNLOAD_URL__", PsQuote(downloadUrl))
+            .Replace("__TARGET_EXE__", PsQuote(exePath))
+            .Replace("__EXE_NAME__", PsQuote(exeName));
+
         File.WriteAllText(scriptPath, script, new UTF8Encoding(false));
 
         Process.Start(new ProcessStartInfo
         {
             FileName = "powershell.exe",
-            Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "
-                        + QuoteArg(scriptPath),
+            Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File " +
+                        QuoteArg(scriptPath),
             UseShellExecute = false,
             CreateNoWindow = true
         });
