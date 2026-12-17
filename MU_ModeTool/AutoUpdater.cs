@@ -29,7 +29,6 @@ internal static class AutoUpdater
         return client;
     }
 
-    // Returns true only when an update has been handed off and this process exits.
     public static async Task<bool> CheckAndInstallAsync()
     {
         try
@@ -105,7 +104,6 @@ internal static class AutoUpdater
         }
         catch (Exception ex)
         {
-            // An update check must never prevent the licensed tool from opening.
             Debug.WriteLine("Auto-update check failed: " + ex);
             return false;
         }
@@ -156,7 +154,6 @@ try {
     Start-Process -FilePath $targetExe
 
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
-
     Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue
 }
 catch {
