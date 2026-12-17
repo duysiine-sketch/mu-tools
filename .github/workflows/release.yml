@@ -1,0 +1,35 @@
+name: Build and publish MU-Tools release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish x86 self-contained app
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v', 'V')
+          dotnet publish "MU_ModeTool/MU_ModeTool.csproj" -c Release -r win-x86 --self-contained true /p:PublishSingleFile=true /p:Version=$version "/p:AssemblyVersion=$($version).0" "/p:FileVersion=$($version).0"
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
+          Compress-Archive -Path "MU_ModeTool/bin/Release/net8.0-windows/win-x86/publish/*" -DestinationPath "MU-Tools-win-x86.zip" -Force
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: MU-Tools-win-x86.zip
