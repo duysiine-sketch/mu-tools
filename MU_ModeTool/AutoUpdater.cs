@@ -87,7 +87,7 @@ try {{
     Invoke-WebRequest -Uri $downloadUrl -OutFile $zip
     Expand-Archive -LiteralPath $zip -DestinationPath $work -Force
     $newExe = Get-ChildItem -LiteralPath $work -Filter $exeName -File -Recurse | Select-Object -First 1
-    if (-not $newExe) {{ throw "Package does not contain $exeName" }}
+    if (-not $newExe) {{ throw ""Package does not contain $exeName"" }}
     Copy-Item -LiteralPath $newExe.FullName -Destination $targetExe -Force
     Start-Process -FilePath $targetExe
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -95,7 +95,7 @@ try {{
 }}
 catch {{
     Add-Type -AssemblyName PresentationFramework
-    [System.Windows.MessageBox]::Show("Không thể tự cập nhật MU-Tools:`n$($_.Exception.Message)`nHãy tải bản mới thủ công từ GitHub.", 'MU-Tools Update') | Out-Null
+        [System.Windows.MessageBox]::Show(""Không thể tự cập nhật MU-Tools:`n$($_.Exception.Message)`nHãy tải bản mới thủ công từ GitHub."", 'MU-Tools Update') | Out-Null
 }}
 ";
         File.WriteAllText(scriptPath, script, new UTF8Encoding(false));
