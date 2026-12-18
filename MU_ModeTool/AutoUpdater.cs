@@ -1,9 +1,15 @@
 
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Windows.Forms;
 
 namespace MU_ModeTool;
 
@@ -42,7 +48,8 @@ internal static class AutoUpdater
 
             await using var stream = await response.Content.ReadAsStreamAsync();
 
-            var release = await JsonSerializer.DeserializeAsync<GitHubRelease>(stream);
+            var release =
+                await JsonSerializer.DeserializeAsync<GitHubRelease>(stream);
 
             if (release is null ||
                 !Version.TryParse(
@@ -52,8 +59,9 @@ internal static class AutoUpdater
                 return false;
             }
 
-            var current = Assembly.GetExecutingAssembly().GetName().Version
-                          ?? new Version(1, 0, 0);
+            var current =
+                Assembly.GetExecutingAssembly().GetName().Version
+                ?? new Version(1, 0, 0);
 
             if (latest <= current)
                 return false;
@@ -109,7 +117,9 @@ internal static class AutoUpdater
         }
     }
 
-    private static void StartReplacementScript(string downloadUrl, string exePath)
+    private static void StartReplacementScript(
+        string downloadUrl,
+        string exePath)
     {
         static string PsQuote(string value)
         {
@@ -140,6 +150,7 @@ try {
     $zip = Join-Path $work 'update.zip'
 
     Invoke-WebRequest -Uri $downloadUrl -OutFile $zip
+
     Expand-Archive -LiteralPath $zip -DestinationPath $work -Force
 
     $newExe = Get-ChildItem -LiteralPath $work -Filter $exeName -File -Recurse |
@@ -154,7 +165,6 @@ try {
     Start-Process -FilePath $targetExe
 
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue
 }
 catch {
     Add-Type -AssemblyName PresentationFramework
@@ -174,8 +184,9 @@ catch {
         Process.Start(new ProcessStartInfo
         {
             FileName = "powershell.exe",
-            Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File " +
-                        QuoteArg(scriptPath),
+            Arguments =
+                "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File " +
+                QuoteArg(scriptPath),
             UseShellExecute = false,
             CreateNoWindow = true
         });
