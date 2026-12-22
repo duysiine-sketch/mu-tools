@@ -1,15 +1,128 @@
 
-private static void StartReplacementScript(string downloadUrl, string exePath)
+using System.Diagnostics;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace MU_ModeTool;
+
+internal static class AutoUpdater
 {
-    static string PsQuote(string value) => "'" + value.Replace("'", "''") + "'";
+    private const string LatestReleaseApi =
+        "https://api.github.com/repos/duysiine-sketch/mu-tools/releases/latest";
 
-    var scriptPath = Path.Combine(
-        Path.GetTempPath(),
-        "mu-tools-update-" + Guid.NewGuid().ToString("N") + ".ps1");
+    private const string PackageAssetName = "MU-Tools-win-x86.zip";
 
-    var exeName = Path.GetFileName(exePath);
+    private static readonly HttpClient Http = CreateClient();
 
-    var script = $@"
+    private static HttpClient CreateClient()
+    {
+        var client = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(12)
+        };
+
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("MU-Tools-Updater/1.0");
+        client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+
+        return client;
+    }
+
+    public static async Task<bool> CheckAndInstallAsync()
+    {
+        try
+        {
+            using var response = await Http.GetAsync(LatestReleaseApi);
+
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                return false;
+
+            response.EnsureSuccessStatusCode();
+
+            await using var stream = await response.Content.ReadAsStreamAsync();
+
+            var release = await JsonSerializer.DeserializeAsync<GitHubRelease>(stream);
+
+            if (release is null ||
+                !Version.TryParse(
+                    (release.TagName ?? "").TrimStart('v', 'V'),
+                    out var latest))
+            {
+                return false;
+            }
+
+            var current = Assembly.GetExecutingAssembly().GetName().Version
+                ?? new Version(1, 0, 0);
+
+            if (latest <= current)
+                return false;
+
+            var asset = release.Assets?.FirstOrDefault(a =>
+                string.Equals(
+                    a.Name,
+                    PackageAssetName,
+                    StringComparison.OrdinalIgnoreCase));
+
+            if (asset?.BrowserDownloadUrl is null ||
+                !Uri.TryCreate(
+                    asset.BrowserDownloadUrl,
+                    UriKind.Absolute,
+                    out var assetUri) ||
+                assetUri.Host != "github.com")
+            {
+                MessageBox.Show(
+                    "Có phiên bản mới nhưng GitHub Release chưa có file " +
+                    PackageAssetName + ".",
+                    "MU-Tools Update",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+
+                return false;
+            }
+
+            var exePath = Environment.ProcessPath;
+
+            if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+                return false;
+
+            var answer = MessageBox.Show(
+                $"Đã có phiên bản MU-Tools mới: {latest}\n" +
+                $"Phiên bản hiện tại: {current}\n\n" +
+                "Tool sẽ tự tải bản mới, thay thế và mở lại. Tiếp tục?",
+                "MU-Tools Update",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Information);
+
+            if (answer != DialogResult.Yes)
+                return false;
+
+            StartReplacementScript(asset.BrowserDownloadUrl, exePath);
+
+            Environment.Exit(0);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("Auto-update check failed: " + ex);
+            return false;
+        }
+    }
+
+    private static void StartReplacementScript(
+        string downloadUrl,
+        string exePath)
+    {
+        static string PsQuote(string value) =>
+            "'" + value.Replace("'", "''") + "'";
+
+        var scriptPath = Path.Combine(
+            Path.GetTempPath(),
+            "mu-tools-update-" + Guid.NewGuid().ToString("N") + ".ps1");
+
+        var exeName = Path.GetFileName(exePath);
+
+        var script = $@"
 $ErrorActionPreference = 'Stop'
 $processIdToWait = {Environment.ProcessId}
 $downloadUrl = {PsQuote(downloadUrl)}
@@ -43,13 +156,36 @@ catch {{
 }}
 ";
 
-    File.WriteAllText(scriptPath, script, new UTF8Encoding(false));
+        File.WriteAllText(scriptPath, script, new UTF8Encoding(false));
 
-    Process.Start(new ProcessStartInfo
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File " +
+                        QuoteArg(scriptPath),
+            UseShellExecute = false,
+            CreateNoWindow = true
+        });
+    }
+
+    private static string QuoteArg(string value) =>
+        "\"" + value.Replace("\"", "\\\"") + "\"";
+
+    private sealed class GitHubRelease
     {
-        FileName = "powershell.exe",
-        Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File " + QuoteArg(scriptPath),
-        UseShellExecute = false,
-        CreateNoWindow = true
-    });
+        [JsonPropertyName("tag_name")]
+        public string? TagName { get; set; }
+
+        [JsonPropertyName("assets")]
+        public List<GitHubAsset>? Assets { get; set; }
+    }
+
+    private sealed class GitHubAsset
+    {
+        [JsonPropertyName("name")]
+        public string? Name { get; set; }
+
+        [JsonPropertyName("browser_download_url")]
+        public string? BrowserDownloadUrl { get; set; }
+    }
 }
