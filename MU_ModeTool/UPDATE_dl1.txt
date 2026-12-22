@@ -1,0 +1,10 @@
+CAP NHAT LENH //dl1
+
+- Lenh moi: //dl1
+- Dung hook Main.exe+1AE1BA.
+- Kiem tra byte goc: E8 B1 6B E5 FF.
+- Chu ky theo file CT da gui: 2 lan goi thuong, lan thu 3 goi 2 lan (X2), sau do lap lai.
+- //1 tat hook va khoi phuc byte goc; //0 tat hook, khoi phuc byte goc va thoat.
+- Cac lenh cu duoc giu nguyen.
+
+Luu y: can build tren Windows bang .NET 8 SDK va kiem thu trong dung phien ban Main.exe co byte hook trung voi CT.
