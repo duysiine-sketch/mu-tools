@@ -1,0 +1,18 @@
+CAP NHAT LENH //dw2
+
+//dw2 bat dong thoi hai hook theo testdw1.CT:
+
+1) Main.exe+1B5276:
+   - 3 hit thuong.
+   - Hit thu 4: ghi word ptr [edx+12] = 4.
+   - Tiep theo di theo nhanh reset va normal cua script goc.
+
+2) Main.exe+19D1E7:
+   - 3 lan goi thuong.
+   - Lan kich hoat thu 4: goi ham 2 lan (X2).
+   - Lap lai chu ky.
+
+Tat bang //1 hoac //0: ca hai hook duoc khoi phuc byte goc.
+Cac lenh cu, bao gom //dw1 va //dw, duoc giu nguyen.
+
+Luu y: can build va test tren dung phien ban Main.exe truoc khi phat hanh.

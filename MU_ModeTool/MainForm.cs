@@ -168,7 +168,6 @@ public sealed class MainForm : Form
                     else if (vk >= 0x30 && vk <= 0x39) _typed += (char)vk;
                     else if (vk >= 0x60 && vk <= 0x69) _typed += (char)('0' + vk - 0x60);
                     else if (vk == 0x44) _typed += "d";
-                    else if (vk == 0x4C) _typed += "l";
                     else if (vk == 0x57) _typed += "w";
                     if (_typed.Length > 8) _typed = _typed[^8..];
                 }
@@ -199,14 +198,14 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (string.Equals(code, "dl1", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(code, "dw2", StringComparison.OrdinalIgnoreCase))
         {
             DisableCurrent();
             try
             {
-                _session = PatchSession.EnableDl1(pid);
+                _session = EnableDw2(pid);
                 _enable.Enabled = false; _disable.Enabled = true; _modes.Enabled = false; _processes.Enabled = false;
-                SetStatus("ACTIVE: 2 normal attacks -> 1 X2 (command //dl1)");
+                SetStatus("ACTIVE: //dw2 (3 normal -> 1 X2 + 3 normal -> 1 hack) - both hooks enabled");
             }
             catch (Exception ex) { _session?.Dispose(); _session = null; SetStatus("Command failed: " + ex.Message); }
             return;
@@ -250,6 +249,32 @@ public sealed class MainForm : Form
 
             // Hook 2: one normal call, then one X2 burst (two calls).
             sessions.Add(PatchSession.EnableDwX2(pid));
+            return new PatchSessionGroup(sessions);
+        }
+        catch
+        {
+            foreach (var session in sessions.AsEnumerable().Reverse())
+                session.Dispose();
+            throw;
+        }
+    }
+
+    private IPatchSession EnableDw2(int pid)
+    {
+        var sessions = new List<PatchSession>();
+        try
+        {
+            // CT hook at Main.exe+1B5276:
+            // three normal hits, one hit with [edx+12] forced to 4,
+            // then the script's reset-and-normal path.
+            sessions.Add(PatchSession.Enable(
+                pid, HookRva, Original,
+                new Mode("DW2 hit cycle 3/1", 3, 4)));
+
+            // CT hook at Main.exe+19D1E7:
+            // three normal calls, then two calls on the fourth activation.
+            sessions.Add(PatchSession.EnableDwX2ThreeNormal(pid));
+
             return new PatchSessionGroup(sessions);
         }
         catch
@@ -507,6 +532,8 @@ internal sealed class PatchSession : IPatchSession
 
     public static PatchSession EnableDwX2(int pid) => EnableDwBurst(pid, 1, 2);
 
+    public static PatchSession EnableDwX2ThreeNormal(int pid) => EnableDwBurst(pid, 3, 2);
+
     private static PatchSession EnableDwBurst(int pid, int normalCount, int burstCount)
     {
         IntPtr h = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_QUERY_INFORMATION, false, pid);
@@ -552,73 +579,6 @@ internal sealed class PatchSession : IPatchSession
             CloseHandle(h);
             throw;
         }
-    }
-
-    // //dl1: reproduce the uploaded CT script: two single calls, then two calls on the third trigger.
-    public static PatchSession EnableDl1(int pid)
-    {
-        const int hookRva = 0x1AE1BA;
-        byte[] expected = { 0xE8, 0xB1, 0x6B, 0xE5, 0xFF };
-        IntPtr h = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_QUERY_INFORMATION, false, pid);
-        if (h == IntPtr.Zero) throw new InvalidOperationException("OpenProcess failed. Try running this tool with the same or higher privileges as the game.");
-
-        IntPtr block = IntPtr.Zero;
-        try
-        {
-            var proc = Process.GetProcessById(pid);
-            IntPtr moduleBase = proc.MainModule?.BaseAddress ?? throw new InvalidOperationException("Could not locate Main.exe module.");
-            IntPtr patch = IntPtr.Add(moduleBase, hookRva);
-            byte[] actual = Read(h, patch, expected.Length);
-            if (!actual.SequenceEqual(expected))
-                throw new InvalidOperationException($"Main.exe bytes at the //dl1 hook do not match the CT. Found: {Convert.ToHexString(actual)}");
-
-            block = VirtualAllocEx(h, IntPtr.Zero, (UIntPtr)0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-            if (block == IntPtr.Zero) throw new InvalidOperationException("VirtualAllocEx failed.");
-
-            IntPtr counter = IntPtr.Add(block, 0x800);
-            IntPtr code = IntPtr.Add(block, 0x100);
-            byte[] stub = BuildDl1Stub(code.ToInt32(), counter.ToInt32(), patch.ToInt32() + expected.Length);
-            Write(h, counter, new byte[] { 0 });
-            Write(h, code, stub);
-            FlushInstructionCache(h, code, (UIntPtr)stub.Length);
-
-            byte[] patchBytes = new byte[expected.Length];
-            Array.Fill(patchBytes, (byte)0x90);
-            Buffer.BlockCopy(MakeJump(patch.ToInt32(), code.ToInt32()), 0, patchBytes, 0, 5);
-            var session = new PatchSession(h, block, patch, expected.ToArray());
-            ProtectAndWrite(h, patch, patchBytes);
-            session._patched = true;
-            return session;
-        }
-        catch
-        {
-            if (block != IntPtr.Zero) VirtualFreeEx(h, block, UIntPtr.Zero, MEM_RELEASE);
-            CloseHandle(h);
-            throw;
-        }
-    }
-
-    private static byte[] BuildDl1Stub(int codeAddress, int counterAddress, int returnAddress)
-    {
-        var b = new X86Builder();
-        b.Emit(0xFE, 0x05); b.Int32(counterAddress);       // inc byte ptr [counter]
-        b.Emit(0x53);                                      // push ebx
-        b.Emit(0xBB, 0x01, 0x00, 0x00, 0x00);             // mov ebx,1
-        b.Emit(0x80, 0x3D); b.Int32(counterAddress); b.Emit(0x03); // cmp byte ptr [counter],3
-        b.Jcc8(0x75, "doCall");                           // jne doCall
-        b.Emit(0xC6, 0x05); b.Int32(counterAddress); b.Emit(0x00); // counter=0
-        b.Emit(0xBB, 0x02, 0x00, 0x00, 0x00);             // mov ebx,2
-        b.Label("doCall");
-        b.Emit(0x83, 0xC4, 0x08);                         // add esp,8 (CT original)
-        b.Label("callLoop");
-        b.Emit(0x6A, 0x00, 0x6A, 0x01);                  // push 0; push 1
-        b.Emit(0x8D, 0x8D, 0xEC, 0xD6, 0xFF, 0xFF);     // lea ecx,[ebp-2914]
-        b.Call32(0x00404D70);
-        b.Emit(0x4B);                                     // dec ebx
-        b.Jcc8(0x75, "callLoop");                        // jnz callLoop
-        b.Emit(0x5B);                                     // pop ebx
-        b.Jmp32(returnAddress);
-        return b.ToArray(codeAddress);
     }
 
     private static byte[] BuildDwStub(int codeAddress, int counterAddress, int returnAddress, int normalCount, int burstCount)
